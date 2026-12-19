@@ -3,6 +3,7 @@ import { existsSync, rmSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { videoURL } from "./utils.js";
 
+const _YT_DLP = 'yt-dlp';
 const _IN_PROGRESS_DOWNLOADS = new Map<string, Promise<void>>();
 
 /**
@@ -101,7 +102,7 @@ export async function createStream(videoId: string, maxRetries = 0): Promise<Rea
 // creates a stream to download the audio of a YouTube video using yt-dlp
 function _createStream(videoId: string, outputFile = '-'): Promise<Readable> {
     // spawn yt-dlp
-    const proc = spawn('yt-dlp', [
+    const proc = spawn(_YT_DLP, [
         '-f', 'bestaudio',
         '-o', outputFile,
         '--quiet',

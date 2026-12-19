@@ -474,7 +474,6 @@ export async function getYouTubeChannelId(input: string): Promise<string | null>
         }
     }
     return channelId != null && channelIdRegexp.test(channelId) ? channelId : null;
-
 }
 export function videoURL(videoId: string, short = false): string {
     if (short) {

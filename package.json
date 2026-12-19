@@ -5,7 +5,7 @@
   "license": "ISC",
   "author": "Eric Livezey",
   "type": "module",
-  "main": "index.ts",
+  "main": "src/index.ts",
   "scripts": {
     "build": "tsc",
     "deploy-commands": "node build/scripts/deployCommands",

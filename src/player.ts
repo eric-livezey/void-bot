@@ -5,7 +5,6 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import type { ReadableStream } from 'node:stream/web';
 import sharp from 'sharp';
 import { type YT, YTNodes } from 'youtubei.js';
 import { getInnertubeInstance } from './innertube.js';
@@ -111,7 +110,7 @@ export class Track<M = null> {
         const prepare = async () => {
             const res = await fetch(url);
             validateResponse(res);
-            const stream = Readable.fromWeb(res.body as ReadableStream);
+            const stream = Readable.fromWeb(res.body);
             return createAudioResource(stream, { inlineVolume: true });
         };
         const res = await fetch(url);
@@ -150,38 +149,39 @@ export class Track<M = null> {
      */
     public static async fromVideoId(videoId: string): Promise<Track> {
         const innertube = await getInnertubeInstance();
-        const info = await innertube.getBasicInfo(videoId);
-        info.basic_info.id ??= videoId;
-        return Track.fromVideoInfo(info);
+        const videoInfo = await innertube.getBasicInfo(videoId);
+        return Track.fromVideoInfo(videoId, videoInfo);
     }
     /**
      * Creates a track from an innertube video info object.
      *
-     * @param info An innertube video info object.
+     * @param videoInfo An innertube video info object.
      */
-    public static fromVideoInfo(info: YT.VideoInfo): Track {
-        if (info.playability_status?.status === 'LOGIN_REQUIRED') {
-            throw new Error(info.playability_status.reason === 'Sign in to confirm your age' ? 'Video is age restricted.' : 'Video requires YouTube login.');
-        }
-        const videoDetails = info.basic_info;
-        const videoId = videoDetails.id;
-        if (videoId == null) {
-            throw new Error('Failed to resolve video ID');
+    public static fromVideoInfo(videoId: string, videoInfo: YT.VideoInfo): Track {
+        const { basic_info: basicInfo, playability_status: playabilityStatus } = videoInfo;
+        if (playabilityStatus?.status !== 'OK') {
+            const playabilityReason = playabilityStatus?.reason;
+            throw new Error(
+                playabilityReason == null
+                    ? 'Cannot play video.'
+                    : 'Cannot play video: ' + (playabilityStatus?.status === 'LOGIN_REQUIRED' && playabilityReason === 'Sign in to confirm your age'
+                        ? 'Video is age restricted.'
+                        : playabilityReason));
         }
         const prepare = _createYtDlpPrepare(videoId);
-        const duration = videoDetails.duration;
-        const channel = videoDetails.channel;
+        const duration = basicInfo.duration;
+        const channel = basicInfo.channel;
         const channelId = channel?.id;
         const details = {
             url: videoURL(videoId, true),
             thumbnail: generateVideoThumbnailURL(videoId),
             duration: duration != null ? duration * 1000 : undefined,
             author: {
-                name: videoDetails.author ?? channel?.name,
+                name: basicInfo.author ?? channel?.name,
                 url: channelId ? channelURL(channelId) : undefined
             }
         } satisfies TrackOptions;
-        return new Track(prepare, videoDetails.title ?? 'Unknown', details);
+        return new Track(prepare, basicInfo.title ?? 'Unknown', details);
     }
     /**
      * Creates a track from a YouTube video search result.
@@ -532,8 +532,9 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         this.subscription = null;
         const audioPlayer = createAudioPlayer();
         audioPlayer.on(AudioPlayerStatus.Idle, async oldState => {
-            if (oldState.status !== AudioPlayerStatus.Idle)
+            if (oldState.status !== AudioPlayerStatus.Idle) {
                 await this.next().catch(error => { this.emit('error', error); });
+            }
         });
         audioPlayer.on('error', async error => {
             this.emit('error', error);
@@ -807,12 +808,18 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         this.nowPlayingTrack = track;
         let resource;
         try {
-            this.nowPlayingResource = resource = await track.resolve();
+            resource = await track.resolve();
         } catch (e) {
             this.nowPlayingTrack = null;
             console.error(e);
             throw e;
         }
+        if (this.nowPlayingTrack !== track) {
+            // The player was stopped before the track resolved, so don't play it
+            this.nowPlayingTrack = null;
+            return;
+        }
+        this.nowPlayingResource = resource;
         if (resource.volume) {
             resource.volume.setVolume(this.getVolume());
         }
