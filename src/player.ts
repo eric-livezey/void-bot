@@ -40,7 +40,8 @@ export interface TrackOptions {
     url?: string | undefined;
     thumbnail?: AttachmentBuilder | string | undefined;
     duration?: number | undefined;
-    author?: TrackAuthorOptions | undefined
+    author?: TrackAuthorOptions | undefined;
+    shouldPreload?: boolean;
 }
 
 export type PrepareFunction<M = null> = () => Promise<AudioResource<M>> | AudioResource<M>;
@@ -69,6 +70,10 @@ export class Track<M = null> {
      * The track's author's info.
      */
     public readonly author: TrackAuthor;
+    /**
+     * `true` if the track should be preloaded before streaming.
+     */
+    public readonly shouldPreload: boolean;
     private audioResource: Promise<AudioResource<M> | null> | AudioResource<M> | null;
     private error: Error | null;
     private readonly preparefn: PrepareFunction<M>;
@@ -81,21 +86,22 @@ export class Track<M = null> {
     /**
      * @param preparefn A function which resolves an {@link AudioResource} to be used.
      * @param title The title of the track.
-     * @param details Track details.
+     * @param options Track options.
      */
-    public constructor(preparefn: PrepareFunction<M>, title: string, details?: TrackOptions) {
+    public constructor(preparefn: PrepareFunction<M>, title: string, options?: TrackOptions) {
         this.audioResource = null;
         this.error = null;
         this.preparefn = preparefn;
+        this.shouldPreload = options?.shouldPreload ?? false;
         this.title = title;
-        details ??= {};
-        this.url = details.url ?? null;
-        this.thumbnail = details.thumbnail ?? null;
-        this.duration = details.duration ?? null;
+        options ??= {};
+        this.url = options.url ?? null;
+        this.thumbnail = options.thumbnail ?? null;
+        this.duration = options.duration ?? null;
         this.author = {
-            name: details.author?.name ?? null,
-            url: details.author?.url ?? null,
-            iconURL: details.author?.iconURL ?? null
+            name: options.author?.name ?? null,
+            url: options.author?.url ?? null,
+            iconURL: options.author?.iconURL ?? null
         };
     }
     /**
@@ -103,9 +109,9 @@ export class Track<M = null> {
      *
      * @param url A url to an audio file.
      * @param title The title of the track.
-     * @param details Track details.
+     * @param options Track details.
      */
-    public static async fromURL(url: URL | string, title?: string, details?: TrackOptions): Promise<Track> {
+    public static async fromURL(url: URL | string, title?: string, options?: TrackOptions): Promise<Track> {
         url = new URL(url);
         const prepare = async () => {
             const res = await fetch(url);
@@ -123,24 +129,24 @@ export class Track<M = null> {
         }
         const common = metadata?.common;
         title ??= common?.title || url.pathname.substring(url.pathname.lastIndexOf('/') + 1) || 'Unknown Title';
-        details ??= {};
+        options ??= {};
         if (common?.artist) {
             // NOTE: ID3 tags are stupidly inconsistent in their delimiters. Only id3v2.4 separates
             // by artists by a NULL byte but id3v2.4 is largely unsupported. Though not
             // standardized, ";" seems to be the most common delimiter which doesn't often present
             // issues when delimiting artists
             const artists = common.artist.split(';');
-            details.author ??= { name: artists.length === 1 ? artists[0] : [artists.slice(0, -1).join(', '), ...artists.slice(-1)].join(' & ') };
+            options.author ??= { name: artists.length === 1 ? artists[0] : [artists.slice(0, -1).join(', '), ...artists.slice(-1)].join(' & ') };
         }
         if (metadata?.format.duration) {
-            details.duration = metadata?.format.duration * 1000;
+            options.duration = metadata?.format.duration * 1000;
         }
         let picture;
         if (common?.picture && (picture = common.picture[0]) != null) {
-            details.thumbnail = getCachedThumbnailURL(normalizeURL(url)) ?? new AttachmentBuilder(sharp(Buffer.from(picture.data)).resize(120), { name: 'thumbnail.png' });
+            options.thumbnail = getCachedThumbnailURL(normalizeURL(url)) ?? new AttachmentBuilder(sharp(Buffer.from(picture.data)).resize(120), { name: 'thumbnail.png' });
         }
-        details.url ??= url.toString();
-        return new Track(prepare, title, details);
+        options.url ??= url.toString();
+        return new Track(prepare, title, options);
     }
     /**
      * Creates a track from a YouTube video ID.
@@ -179,7 +185,8 @@ export class Track<M = null> {
             author: {
                 name: basicInfo.author ?? channel?.name,
                 url: channelId ? channelURL(channelId) : undefined
-            }
+            },
+            shouldPreload: true
         } satisfies TrackOptions;
         return new Track(prepare, basicInfo.title ?? 'Unknown', details);
     }
@@ -198,7 +205,8 @@ export class Track<M = null> {
             author: {
                 name: result.author.name,
                 url: result.author.url
-            }
+            },
+            shouldPreload: true
         } satisfies TrackOptions;
         return new Track(prepare, result.title.toString(), details);
     }
@@ -220,7 +228,8 @@ export class Track<M = null> {
             author: {
                 name: item.author.name,
                 url: item.author.url
-            }
+            },
+            shouldPreload: true
         } satisfies TrackOptions;
         return new Track(prepare, item.title.toString(), details);
     }
@@ -250,7 +259,8 @@ export class Track<M = null> {
             url: videoURL(videoId, true),
             thumbnail: generateVideoThumbnailURL(videoId),
             duration,
-            author
+            author,
+            shouldPreload: true
         } satisfies TrackOptions;
         return new Track(prepare, item.metadata?.title?.toString() ?? 'Unknown', details);
     }
@@ -276,7 +286,8 @@ export class Track<M = null> {
             author: {
                 name: artist?.name,
                 url: artist?.endpoint?.toURL()
-            }
+            },
+            shouldPreload: true
         } satisfies TrackOptions;
         return new Track(prepare, item.title?.toString() ?? 'Unknown', details);
     }
@@ -405,15 +416,16 @@ export class Queue implements Iterable<Track<unknown>> {
     }
     public push(value: Track<unknown>): number {
         const length = this.list.push(value);
-        if (this.list.length === 1) {
+        if (this.list.length === 1 && value.shouldPreload) {
             value.prepare();
         }
         return length;
     }
     public shift(): Track<unknown> | undefined {
         const value = this.list.shift();
-        if (this.list.length > 0) {
-            this.list[0]!.prepare();
+        const first = this.list[0];
+        if (first?.shouldPreload) {
+            first.prepare();
         }
         return value;
     }
@@ -428,7 +440,7 @@ export class Queue implements Iterable<Track<unknown>> {
             throw new RangeError(`index ${index} is out of bounds`);
         }
         this.list[index] = value;
-        if (index === 0) {
+        if (index === 0 && value.shouldPreload) {
             value.prepare();
         }
     }
@@ -437,8 +449,9 @@ export class Queue implements Iterable<Track<unknown>> {
             throw new RangeError(`index ${index} is out of bounds`);
         }
         const value = this.list.splice(index, 1)[0]!;
-        if (index === 0 && this.list.length > 0) {
-            this.list[0]!.prepare();
+        let first;
+        if (index === 0 && (first = this.list[0])?.shouldPreload) {
+            first.prepare();
         }
         return value;
     }
@@ -451,15 +464,17 @@ export class Queue implements Iterable<Track<unknown>> {
         }
         const value = this.list.splice(source, 1)[0];
         this.list.splice(destination, 0, value!);
-        if (source === 0 || destination === 0) {
-            this.list[0]!.prepare();
+        let first;
+        if ((source === 0 || destination === 0) && (first = this.list[0])?.shouldPreload) {
+            first.prepare();
         }
     }
     public splice(start: number, deleteCount?: number): Track<unknown>[] {
         // explicitly passing undefined for deleteCount in Array.splice is converted to 0
         const part = this.list.splice(start, deleteCount ?? Infinity);
-        if ((deleteCount == null || deleteCount > 0) && this.length > 0) {
-            this.list[0]!.prepare();
+        let first;
+        if ((deleteCount == null || deleteCount > 0) && (first = this.list[0])?.shouldPreload) {
+            first.prepare();
         }
         return part;
     }
@@ -473,8 +488,9 @@ export class Queue implements Iterable<Track<unknown>> {
             currentIndex--;
             [this.list[currentIndex], this.list[randomIndex]] = [this.list[randomIndex]!, this.list[currentIndex]!];
         }
-        if (this.list.length > 0) {
-            this.list[0]!.prepare();
+        let first = this.list[0];
+        if (first?.shouldPreload) {
+            first.prepare();
         }
     }
 }
@@ -500,7 +516,9 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         const nowPlaying = this.nowPlaying;
         if (value && nowPlaying) {
             nowPlaying.reset();
-            nowPlaying.prepare();
+            if (nowPlaying.shouldPreload) {
+                nowPlaying.prepare();
+            }
         }
     }
     public get loop(): boolean {
