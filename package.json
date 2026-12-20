@@ -13,19 +13,19 @@
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
-    "@snazzah/davey": "^0.2.0",
+    "@snazzah/davey": "^0.2.1",
     "discord.js": "^14.28.1",
-    "mathjs": "^15.2.0",
-    "music-metadata": "^12.3.4",
+    "mathjs": "^15.3.0",
+    "music-metadata": "^13.6.2",
     "opusscript": "^0.0.8",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "youtubei.js": "^18.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.6",
-    "eslint": "^10.14.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.76.0"
   }
 }
