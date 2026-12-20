@@ -370,7 +370,7 @@ export function resolveURL(input: string): URL | null {
  * @returns `true` if the URL corresponds to a YouTube URL, else `false`.
  */
 export function isYouTubeURL(url: URL, allowShort = false): boolean {
-    return validProtocols.has(url.protocol) && validHostnames.has(url.hostname) || allowShort && url.hostname === shortUrlHostname;
+    return validProtocols.has(url.protocol) && (validHostnames.has(url.hostname) || allowShort && url.hostname === shortUrlHostname);
 }
 /**
  * Extracts the video ID from a URL.
