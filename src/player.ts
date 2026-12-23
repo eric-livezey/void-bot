@@ -551,7 +551,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         this.connection = null;
         this.subscription = null;
         this.innertube = Innertube.create({
-            cache: new UniversalCache(false),
+            cache: new UniversalCache(true, `./.cache/innertube/${guildId}`),
             client_type: ClientType.VISIONOS
         });
         const audioPlayer = createAudioPlayer();

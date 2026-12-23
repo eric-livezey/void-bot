@@ -10,7 +10,7 @@ Platform.shim.eval = async (data: Types.BuildScriptResult) => {
 };
 
 const innertube = Innertube.create({
-    cache: new UniversalCache(true)
+    cache: new UniversalCache(true, './.cache/innertube')
 });
 
 export async function getInnertube() {
