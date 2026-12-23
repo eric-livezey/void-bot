@@ -21,7 +21,7 @@ git clone https://github.com/eric-livezey/void-bot.git
 Then navigate to the folder in a terminal run the following command:
 
 ```bash
-npm i
+npm i; npm run build
 ```
 
 You will then need to create a file called `config.json` in the folder.

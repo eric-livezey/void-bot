@@ -14,7 +14,10 @@
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
     "@snazzah/davey": "^0.2.1",
+    "bgutils-js": "^4.0.3",
     "discord.js": "^14.28.1",
+    "googlevideo": "^5.2.0",
+    "jsdom": "^31.3.0",
     "mathjs": "^15.3.0",
     "music-metadata": "^13.6.2",
     "opusscript": "^0.0.8",

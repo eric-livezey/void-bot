@@ -13,7 +13,9 @@ export default async function execute(ctx: CommandContext, code: string, context
             '})()',
             { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER }
         ).runInNewContext({ ctx, ...context });
-        await ctx.replyOrFollowUp(message);
+        if (message != null) {
+            await ctx.replyOrFollowUp(message);
+        }
     } catch (error) {
         if (Error.isError(error)) {
             await ctx.reply({ flags: MessageFlags.Ephemeral, content: error.toString() });

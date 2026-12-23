@@ -6,8 +6,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
-import { type YT, YTNodes } from 'youtubei.js';
-import { getInnertube } from './innertube/index.js';
+import Innertube, { ClientType, UniversalCache, type YT, YTNodes } from 'youtubei.js';
+import { createStream, getInnertube } from './innertube/index.js';
 import { channelURL, Duration, formatListItem, generateVideoThumbnailURL, getCachedThumbnailURL, normalizeOptions, normalizeURL, type Options, parseYTDuration, videoURL } from './utils.js';
 import * as ytdlp from './ytdlp.js';
 
@@ -44,7 +44,7 @@ export interface TrackOptions {
     shouldPreload?: boolean;
 }
 
-export type PrepareFunction<M = null> = () => Promise<AudioResource<M>> | AudioResource<M>;
+export type PrepareFunction<M = null> = (player: Player) => Promise<AudioResource<M>> | AudioResource<M>;
 
 /**
  * Represents a track to played by a player.
@@ -174,7 +174,7 @@ export class Track<M = null> {
                         ? 'Video is age restricted.'
                         : playabilityReason));
         }
-        const prepare = _createYtDlpPrepare(videoId);
+        const prepare = _createInnertubePrepare(videoId);
         const duration = basicInfo.duration;
         const channel = basicInfo.channel;
         const channelId = channel?.id;
@@ -185,8 +185,7 @@ export class Track<M = null> {
             author: {
                 name: basicInfo.author ?? channel?.name,
                 url: channelId ? channelURL(channelId) : undefined
-            },
-            shouldPreload: true
+            }
         } satisfies TrackOptions;
         return new Track(prepare, basicInfo.title ?? 'Unknown', details);
     }
@@ -197,7 +196,7 @@ export class Track<M = null> {
      */
     public static fromSearchResult(result: YTNodes.Video): Track {
         const videoId = result.video_id;
-        const prepare = _createYtDlpPrepare(videoId);
+        const prepare = _createInnertubePrepare(videoId);
         const details = {
             url: videoURL(videoId, true),
             thumbnail: generateVideoThumbnailURL(videoId),
@@ -205,8 +204,7 @@ export class Track<M = null> {
             author: {
                 name: result.author.name,
                 url: result.author.url
-            },
-            shouldPreload: true
+            }
         } satisfies TrackOptions;
         return new Track(prepare, result.title.toString(), details);
     }
@@ -220,7 +218,7 @@ export class Track<M = null> {
             return this.fromLockupView(item);
         }
         const videoId = item.id;
-        const prepare = _createYtDlpPrepare(videoId);
+        const prepare = _createInnertubePrepare(videoId);
         const details = {
             url: videoURL(videoId, true),
             thumbnail: generateVideoThumbnailURL(videoId),
@@ -228,17 +226,16 @@ export class Track<M = null> {
             author: {
                 name: item.author.name,
                 url: item.author.url
-            },
-            shouldPreload: true
+            }
         } satisfies TrackOptions;
         return new Track(prepare, item.title.toString(), details);
     }
     public static fromLockupView(item: YTNodes.LockupView): Track {
         const videoId = item.content_id;
         if (videoId == null) {
-            throw new Error('Failed to resolve video ID');
+            throw new Error('Video ID not found.');
         }
-        const prepare = _createYtDlpPrepare(videoId);
+        const prepare = _createInnertubePrepare(videoId);
         let duration;
         const contentImage = item.content_image;
         if (contentImage?.is(YTNodes.ThumbnailView)) {
@@ -259,8 +256,7 @@ export class Track<M = null> {
             url: videoURL(videoId, true),
             thumbnail: generateVideoThumbnailURL(videoId),
             duration,
-            author,
-            shouldPreload: true
+            author
         } satisfies TrackOptions;
         return new Track(prepare, item.metadata?.title?.toString() ?? 'Unknown', details);
     }
@@ -274,9 +270,9 @@ export class Track<M = null> {
     public static fromAlbumItem(item: YTNodes.MusicResponsiveListItem): Track {
         const videoId = item.id;
         if (videoId == null) {
-            throw new Error('Failed to resolve video ID');
+            throw new Error('Video ID not found.');
         }
-        const prepare = _createYtDlpPrepare(videoId);
+        const prepare = _createInnertubePrepare(videoId);
         const seconds = item.duration?.seconds;
         const artist = item.artists?.[0];
         const details = {
@@ -286,8 +282,7 @@ export class Track<M = null> {
             author: {
                 name: artist?.name,
                 url: artist?.endpoint?.toURL()
-            },
-            shouldPreload: true
+            }
         } satisfies TrackOptions;
         return new Track(prepare, item.title?.toString() ?? 'Unknown', details);
     }
@@ -312,11 +307,13 @@ export class Track<M = null> {
     }
     /**
      * Prepare the audio resource. If the resource is already being prepared, nothing will happen.
+     *
+     * @param player The player to prepare the track for.
      */
-    public prepare(): void {
+    public prepare(player: Player): void {
         if (!this.isPrepared()) {
             this.audioResource = new Promise<AudioResource<M>>(resolve => {
-                resolve(this.preparefn());
+                resolve(this.preparefn(player));
             }).catch(error => {
                 this.error = error;
                 return null;
@@ -325,12 +322,14 @@ export class Track<M = null> {
     }
     /**
      * Resolve the audio resource.
+     *
+     * @param player The player to prepare the track for.
      */
-    public async resolve(): Promise<AudioResource<M>> {
+    public async resolve(player: Player): Promise<AudioResource<M>> {
         if (this.isResolved()) {
             return this.resource as AudioResource<M>;
         }
-        this.prepare();
+        this.prepare(player);
         this.audioResource = await this.resource;
         if (this.error != null || !this.isResolved()) {
             throw this.error ?? new Error('the resource could not be resolved to an AudioResource');
@@ -399,8 +398,10 @@ export class Track<M = null> {
  */
 export class Queue implements Iterable<Track<unknown>> {
     private readonly list: Track<unknown>[];
-    public constructor() {
+    private readonly player: Player;
+    public constructor(player: Player) {
         this.list = [];
+        this.player = player;
     }
     public get length(): number {
         return this.list.length;
@@ -417,7 +418,7 @@ export class Queue implements Iterable<Track<unknown>> {
     public push(value: Track<unknown>): number {
         const length = this.list.push(value);
         if (this.list.length === 1 && value.shouldPreload) {
-            value.prepare();
+            value.prepare(this.player);
         }
         return length;
     }
@@ -425,7 +426,7 @@ export class Queue implements Iterable<Track<unknown>> {
         const value = this.list.shift();
         const first = this.list[0];
         if (first?.shouldPreload) {
-            first.prepare();
+            first.prepare(this.player);
         }
         return value;
     }
@@ -441,7 +442,7 @@ export class Queue implements Iterable<Track<unknown>> {
         }
         this.list[index] = value;
         if (index === 0 && value.shouldPreload) {
-            value.prepare();
+            value.prepare(this.player);
         }
     }
     public remove(index: number): Track<unknown> {
@@ -451,7 +452,7 @@ export class Queue implements Iterable<Track<unknown>> {
         const value = this.list.splice(index, 1)[0]!;
         let first;
         if (index === 0 && (first = this.list[0])?.shouldPreload) {
-            first.prepare();
+            first.prepare(this.player);
         }
         return value;
     }
@@ -466,7 +467,7 @@ export class Queue implements Iterable<Track<unknown>> {
         this.list.splice(destination, 0, value!);
         let first;
         if ((source === 0 || destination === 0) && (first = this.list[0])?.shouldPreload) {
-            first.prepare();
+            first.prepare(this.player);
         }
     }
     public splice(start: number, deleteCount?: number): Track<unknown>[] {
@@ -474,7 +475,7 @@ export class Queue implements Iterable<Track<unknown>> {
         const part = this.list.splice(start, deleteCount ?? Infinity);
         let first;
         if ((deleteCount == null || deleteCount > 0) && (first = this.list[0])?.shouldPreload) {
-            first.prepare();
+            first.prepare(this.player);
         }
         return part;
     }
@@ -490,7 +491,7 @@ export class Queue implements Iterable<Track<unknown>> {
         }
         let first = this.list[0];
         if (first?.shouldPreload) {
-            first.prepare();
+            first.prepare(this.player);
         }
     }
 }
@@ -517,7 +518,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         if (value && nowPlaying) {
             nowPlaying.reset();
             if (nowPlaying.shouldPreload) {
-                nowPlaying.prepare();
+                nowPlaying.prepare(this);
             }
         }
     }
@@ -531,6 +532,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
     private subscription: PlayerSubscription | null;
     private connection: VoiceConnection | null;
     private audioPlayer: AudioPlayer;
+    private readonly innertube: Promise<Innertube>;
     /**
      * The currently playing track.
      */
@@ -541,13 +543,17 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
     private constructor(guildId: string) {
         super();
         this.guildId = guildId;
-        this.queue = new Queue();
+        this.queue = new Queue(this);
         this._loop = false;
         this.nowPlayingTrack = null;
         this.nowPlayingResource = null;
         this.volume = 1;
         this.connection = null;
         this.subscription = null;
+        this.innertube = Innertube.create({
+            cache: new UniversalCache(false),
+            client_type: ClientType.VISIONOS
+        });
         const audioPlayer = createAudioPlayer();
         audioPlayer.on(AudioPlayerStatus.Idle, async oldState => {
             if (oldState.status !== AudioPlayerStatus.Idle) {
@@ -799,6 +805,10 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         };
     }
 
+    public async getInnertube(): Promise<Innertube> {
+        return await this.innertube;
+    }
+
     private async next(): Promise<void> {
         if (this.audioPlayer.state.status !== AudioPlayerStatus.Idle) {
             this.audioPlayer.stop(true);
@@ -826,7 +836,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         this.nowPlayingTrack = track;
         let resource;
         try {
-            resource = await track.resolve();
+            resource = await track.resolve(this);
         } catch (e) {
             this.nowPlayingTrack = null;
             console.error(e);
@@ -848,7 +858,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         if (this.loop) {
             // If looping, prepare the track again
             track.reset();
-            track.resolve();
+            track.resolve(this);
         }
     }
 }
@@ -866,8 +876,16 @@ function validateResponse(res: Response): asserts res is Response & { body: Excl
     }
 }
 
-function _createYtDlpPrepare(videoId: string, download = SHOULD_DOWNLOAD): PrepareFunction {
-    if (download) {
+function _createInnertubePrepare(videoId: string, shouldDownload = SHOULD_DOWNLOAD): PrepareFunction {
+    if (shouldDownload) {
+        // Default to yt-dlp for downloads
+        return _createYtDlpPrepare(videoId, shouldDownload);
+    }
+    return _createStreamPrepare(async (player) => Readable.fromWeb(await createStream(videoId, await player.getInnertube().then(({ actions }) => actions))));
+}
+
+function _createYtDlpPrepare(videoId: string, shouldDownload = SHOULD_DOWNLOAD): PrepareFunction {
+    if (shouldDownload) {
         return _createDownloadPrepare(videoId, path => ytdlp.download(videoId, path, MAX_RETRIES));
     } else {
         return _createStreamPrepare(() => ytdlp.createStream(videoId, MAX_RETRIES));
@@ -888,8 +906,8 @@ function _createDownloadPrepare(id: string, fn: (path: string) => Promise<void>)
     }
 }
 
-function _createStreamPrepare(fn: () => Promise<Readable> | Readable): PrepareFunction {
-    return async function () {
-        return createAudioResource(await fn(), DEFAULT_CREATE_AUDIO_RESOURCE_OPTIONS);
+function _createStreamPrepare(fn: (player: Player) => Promise<Readable> | Readable): PrepareFunction {
+    return async function (player) {
+        return createAudioResource(await fn(player), DEFAULT_CREATE_AUDIO_RESOURCE_OPTIONS);
     }
 }
