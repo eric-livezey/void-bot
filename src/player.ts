@@ -526,6 +526,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
     public get loop(): boolean {
         return this._loop;
     }
+    public readonly botguard: BotguardService;
     private static readonly cache = new Map<Snowflake, Player>();
     private nowPlayingTrack: Track<unknown> | null;
     private nowPlayingResource: AudioResource | null;
@@ -534,7 +535,6 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
     private connection: VoiceConnection | null;
     private audioPlayer: AudioPlayer;
     private readonly innertube: Promise<Innertube>;
-    private readonly botguard: BotguardService;
     /**
      * The currently playing track.
      */
@@ -812,10 +812,6 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
         return await this.innertube;
     }
 
-    public async getBotguard(): Promise<BotguardService> {
-        return this.botguard;
-    }
-
     private async next(): Promise<void> {
         if (this.audioPlayer.state.status !== AudioPlayerStatus.Idle) {
             this.audioPlayer.stop(true);
@@ -888,7 +884,7 @@ function _createInnertubePrepare(videoId: string, shouldDownload = SHOULD_DOWNLO
         // Default to yt-dlp for downloads
         return _createYtDlpPrepare(videoId, shouldDownload);
     }
-    return _createStreamPrepare(async (player) => Readable.fromWeb(await createStream(videoId, await player.getInnertube().then(({ actions }) => actions))));
+    return _createStreamPrepare(async (player) => Readable.fromWeb(await createStream(videoId, await player.getInnertube().then(({ actions }) => actions), player.botguard)));
 }
 
 function _createYtDlpPrepare(videoId: string, shouldDownload = SHOULD_DOWNLOAD): PrepareFunction {
