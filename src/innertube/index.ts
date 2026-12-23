@@ -3,7 +3,7 @@ import { SabrStream } from 'googlevideo/sabr-stream';
 import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
 import type { ReadableStream } from 'node:stream/web';
 import Innertube, { ClientType, Constants, Platform, UniversalCache, Utils, YT, YTMusic, type Actions, type ApiResponse, type Types } from 'youtubei.js';
-import { botguardService } from './botguard.js';
+import type { BotguardService } from './botguard.js';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => {
     return new Function(data.output)();
@@ -23,7 +23,7 @@ export async function getInnertube() {
  * @param videoId The ID of a YouTube video
  * @returns A readable stream
  */
-export async function createStream(videoId: string, actions?: Actions): Promise<ReadableStream> {
+export async function createStream(videoId: string, actions: Actions, botguardService: BotguardService): Promise<ReadableStream> {
     actions ??= await Innertube.create({
         cache: new UniversalCache(false),
         client_type: ClientType.VISIONOS

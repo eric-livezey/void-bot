@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import Innertube, { ClientType, UniversalCache, type YT, YTNodes } from 'youtubei.js';
+import { BotguardService } from './innertube/botguard.js';
 import { createStream, getInnertube } from './innertube/index.js';
 import { channelURL, Duration, formatListItem, generateVideoThumbnailURL, getCachedThumbnailURL, normalizeOptions, normalizeURL, type Options, parseYTDuration, videoURL } from './utils.js';
 import * as ytdlp from './ytdlp.js';
@@ -533,6 +534,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
     private connection: VoiceConnection | null;
     private audioPlayer: AudioPlayer;
     private readonly innertube: Promise<Innertube>;
+    private readonly botguard: BotguardService;
     /**
      * The currently playing track.
      */
@@ -554,6 +556,7 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
             cache: new UniversalCache(true, `./.cache/innertube/${guildId}`),
             client_type: ClientType.VISIONOS
         });
+        this.botguard = new BotguardService();
         const audioPlayer = createAudioPlayer();
         audioPlayer.on(AudioPlayerStatus.Idle, async oldState => {
             if (oldState.status !== AudioPlayerStatus.Idle) {
@@ -807,6 +810,10 @@ export class Player extends EventEmitter<{ error: [Error]; }> {
 
     public async getInnertube(): Promise<Innertube> {
         return await this.innertube;
+    }
+
+    public async getBotguard(): Promise<BotguardService> {
+        return this.botguard;
     }
 
     private async next(): Promise<void> {

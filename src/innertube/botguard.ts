@@ -7,26 +7,24 @@ import { createColdStartToken, WebPoMinter } from 'bgutils-js/webpo';
 import { JSDOM } from 'jsdom';
 import { normalizeOptions } from '../utils.js';
 
-// Pretend we're YouTube, this is necessary to correctly execute the interpeter JS
-const dom = new JSDOM('<!DOCTYPE html><html lang="en"><head><title></title></head><body></body></html>', {
-    url: 'https://www.youtube.com/',
-    referrer: 'https://www.youtube.com/',
-    resources: {
-        userAgent: USER_AGENT
+// Override the instanceof operators for Function and Uint8Array to include dom constructors since bgutils uinterally checks
+// the minting functions against these types
+const functionConstructors: (abstract new () => any)[] = [];
+const functionHasInstance = Function[Symbol.hasInstance];
+Object.defineProperty(Function, Symbol.hasInstance, {
+    value: function (value: unknown) {
+        return functionHasInstance.call(Function, value)
+            || functionConstructors.some((constructor) => value instanceof constructor)
     }
 });
-
-// Assign dom properties to the global this
-Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    location: dom.window.location,
-    origin: dom.window.origin
+const uint8ArrayConstructors: (abstract new () => any)[] = [];
+const uint8ArrayHasInstance = Uint8Array[Symbol.hasInstance];
+Object.defineProperty(Uint8Array, Symbol.hasInstance, {
+    value: function (value: unknown) {
+        return uint8ArrayHasInstance.call(Uint8Array, value)
+            || uint8ArrayConstructors.some((constructor) => value instanceof constructor)
+    }
 });
-
-if (!Reflect.has(globalThis, 'navigator')) {
-    Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator });
-}
 
 export class BotguardService {
     private readonly waaRequestKey = 'O43z0dpjhgX20SCx4KAo';
@@ -93,13 +91,27 @@ export class BotguardService {
             return;
         }
 
+        // Create a DOM
+        const dom = new JSDOM('<!DOCTYPE html><html lang="en"><head><title></title></head><body></body></html>', {
+            url: 'https://www.youtube.com/',
+            referrer: 'https://www.youtube.com/',
+            resources: {
+                userAgent: USER_AGENT
+            },
+            runScripts: "dangerously"
+        });
+
+        // Add constructors to instanceof
+        functionConstructors.push(dom.window.Function);
+        uint8ArrayConstructors.push(dom.window.Uint8Array);
+
         // Execute the interpreter script
-        new Function(interpreterJavascript)();
+        dom.window.eval(interpreterJavascript);
 
         // Create a new client
         const botguardClient = this.botguardClient = await BotGuardClient.create(
             normalizeOptions({
-                globalObject: globalThis,
+                globalObject: dom.window.globalThis,
                 globalName: bgChallenge.globalName,
                 program: bgChallenge.program
             })
