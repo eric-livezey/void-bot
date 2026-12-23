@@ -1,6 +1,6 @@
 import { InteractionContextType, PermissionsBitField, SlashCommandBuilder, SlashCommandStringOption } from 'discord.js';
 import { Utils, YTNodes } from 'youtubei.js';
-import { getInnertubeInstance } from '../../innertube.js';
+import { getInnertube } from '../../innertube/index.js';
 import { Track } from '../../player.js';
 import { MessageCommand, SlashCommand } from '../command.js';
 import type { CommandContext, MessageCommandContext, SlashCommandContext } from '../commandContext.js';
@@ -22,7 +22,7 @@ export default async function execute(ctx: CommandContext<true>, query: string):
         return;
     }
 
-    const innertube = await getInnertubeInstance();
+    const innertube = await getInnertube();
     const items = await innertube.music.search(query, { type: 'song' });
     if (!items.songs?.contents.length) {
         await ctx.reply('There were no valid results for your query.');

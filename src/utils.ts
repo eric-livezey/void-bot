@@ -3,7 +3,7 @@ import type { Snowflake, VoiceBasedChannel } from 'discord.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { getInnertubeInstance } from './innertube.js';
+import { getInnertube } from './innertube/index.js';
 
 const { ownerId: OWNER_ID } = config;
 export class Duration {
@@ -466,7 +466,7 @@ export async function getYouTubeChannelId(input: string): Promise<string | null>
         if (a === 'channel') {
             channelId = b ?? null;
         } else {
-            const innertube = await getInnertubeInstance();
+            const innertube = await getInnertube();
             const endpoint = await innertube.resolveURL(url.toString()).catch(() => null);
             if (endpoint?.metadata.page_type === WebPageType.Channel) {
                 channelId = endpoint.payload.browseId ?? null;

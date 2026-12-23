@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type Innertube from 'youtubei.js';
 import type { YT, YTNodes } from 'youtubei.js';
-import { getInnertubeInstance } from './innertube.js';
+import { getInnertube } from './innertube/index.js';
 import { normalizeOptions } from './utils.js';
 
 /**
@@ -297,7 +297,7 @@ class VideoTracker extends ResourceTracker {
     }
 
     protected async fetchDetails(innertube?: Innertube) {
-        innertube ??= await getInnertubeInstance();
+        innertube ??= await getInnertube();
         const { basic_info: { title, view_count: viewCount } } = await innertube.getBasicInfo(this.resourceId);
         return normalizeOptions({ title, detail: viewCount != null ? `${formatViewCount(viewCount)} views` : undefined });
     }
@@ -316,7 +316,7 @@ class ChannelTracker extends ResourceTracker {
     }
 
     protected async fetchDetails(innertube?: Innertube) {
-        innertube ??= await getInnertubeInstance();
+        innertube ??= await getInnertube();
         const channel = await innertube.getChannel(this.resourceId) as YT.Channel & { header?: YTNodes.PageHeader };
         return normalizeOptions({ title: channel.metadata.title, detail: channel.header?.content?.metadata?.metadata_rows[1]?.metadata_parts?.[0]?.text?.toString() });
     }

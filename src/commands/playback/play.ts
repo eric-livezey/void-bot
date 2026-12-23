@@ -1,6 +1,6 @@
 import { type Attachment, channelMention, EmbedBuilder, InteractionContextType, MessageFlags, PermissionsBitField, SlashCommandBuilder, SlashCommandStringOption } from 'discord.js';
 import { Utils, type YT, YTNodes } from 'youtubei.js';
-import { getInnertubeInstance } from '../../innertube.js';
+import { getInnertube } from '../../innertube/index.js';
 import { Track } from '../../player.js';
 import { bestThumbnail, channelURL, createVoiceConnection, extractPlaylistId, extractVideoId, isDiscordAttachmentURL, normalizeURL, playlistURL, resolveURL } from '../../utils.js';
 import { MessageCommand, SlashCommand } from '../command.js';
@@ -135,7 +135,7 @@ export default async function execute(ctx: CommandContext<true>, { input, attach
                 await ctx.reply('The URL is invalid.');
             }
         } else if (input != null) {
-            const innertube = await getInnertubeInstance();
+            const innertube = await getInnertube();
             const url = resolveURL(input);
             if (url) {
                 // URL

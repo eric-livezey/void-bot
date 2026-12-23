@@ -1,5 +1,5 @@
 import { InteractionContextType, PermissionsBitField, SlashCommandBuilder, SlashCommandStringOption } from 'discord.js';
-import { getInnertubeInstance } from '../../innertube.js';
+import { getInnertube } from '../../innertube/index.js';
 import { MessageCommand, SlashCommand } from '../command.js';
 import type { CommandContext, MessageCommandContext, SlashCommandContext } from '../commandContext.js';
 import type { CommandManagers } from '../commandManager.js';
@@ -10,7 +10,7 @@ export default async function execute(ctx: CommandContext<true>, query: string):
         return;
     }
 
-    const innertube = await getInnertubeInstance();
+    const innertube = await getInnertube();
     const items = await innertube.music.search(query, { type: 'album' });
     const contents = items.albums?.contents;
     const albumId = contents?.[0]?.id;

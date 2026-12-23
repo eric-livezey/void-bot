@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { type YT, YTNodes } from 'youtubei.js';
-import { getInnertubeInstance } from './innertube.js';
+import { getInnertube } from './innertube/index.js';
 import { channelURL, Duration, formatListItem, generateVideoThumbnailURL, getCachedThumbnailURL, normalizeOptions, normalizeURL, type Options, parseYTDuration, videoURL } from './utils.js';
 import * as ytdlp from './ytdlp.js';
 
@@ -154,7 +154,7 @@ export class Track<M = null> {
      * @param videoId A YouTube video ID.
      */
     public static async fromVideoId(videoId: string): Promise<Track> {
-        const innertube = await getInnertubeInstance();
+        const innertube = await getInnertube();
         const videoInfo = await innertube.getBasicInfo(videoId);
         return Track.fromVideoInfo(videoId, videoInfo);
     }

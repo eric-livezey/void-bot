@@ -4,6 +4,6 @@ const instance = Innertube.create({
     cache: new UniversalCache(true)
 });
 
-export async function getInnertubeInstance() {
+export async function getInnertube() {
     return await instance;
 }
