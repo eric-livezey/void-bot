@@ -884,7 +884,16 @@ function _createInnertubePrepare(videoId: string, shouldDownload = SHOULD_DOWNLO
         // Default to yt-dlp for downloads
         return _createYtDlpPrepare(videoId, shouldDownload);
     }
-    return _createStreamPrepare(async (player) => Readable.fromWeb(await createStream(videoId, await player.getInnertube().then(({ actions }) => actions), player.botguard)));
+    return _createStreamPrepare(async (player) => {
+        try {
+            return Readable.fromWeb(
+                await createStream(videoId, await player.getInnertube().then(({ actions }) => actions), player.botguard)
+            )
+        } catch (e) {
+            console.warn('[WARNING]', `Couldn\'t play ${videoId} natively, falling back to yt-dlp`, e);
+            return await ytdlp.createStream(videoId, MAX_RETRIES);
+        }
+    });
 }
 
 function _createYtDlpPrepare(videoId: string, shouldDownload = SHOULD_DOWNLOAD): PrepareFunction {
