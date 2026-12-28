@@ -398,11 +398,11 @@ export class Track<M = null> {
  * Represents a queue of tracks. Ensures that the first track is the queue is always prepared.
  */
 export class Queue implements Iterable<Track<unknown>> {
-    private readonly list: Track<unknown>[];
     private readonly player: Player;
+    private readonly list: Track<unknown>[];
     public constructor(player: Player) {
-        this.list = [];
         this.player = player;
+        this.list = [];
     }
     public get length(): number {
         return this.list.length;

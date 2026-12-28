@@ -135,8 +135,30 @@ async function createChannels(tracker: TrackerIdentifier, guild: Guild, title: s
     return { categoryChannel, detailChannel };
 }
 
-function formatViewCount(n: number) {
-    return n > 1e9 ? Math.floor(n / 1e8) / 10 + "B" : n > 1e6 ? Math.floor(n / 1e5) / 10 + "M" : n.toLocaleString();
+const DEGREE_LETTERS: readonly (readonly [number, string])[] = [
+    [12, 'T'],
+    [9, 'B'],
+    [6, 'M'],
+    [3, 'K']
+];
+function formatNumber(n: number, minimumDegree: number = 0): string {
+    if (n >= Math.pow(10, minimumDegree)) {
+        // The number is larger than the minimum degree, so format it
+        for (const [degree, letter] of DEGREE_LETTERS) {
+            if (n >= Math.pow(10, degree)) {
+                let prefix = n / Math.pow(10, degree);
+                if (prefix < 10) {
+                    // The prefix is single digit, so include the first decimal
+                    prefix = Math.floor(prefix * 10) / 10;
+                } else {
+                    // Else, strip everything after the decimal
+                    prefix = Math.floor(prefix);
+                }
+                return prefix.toLocaleString() + letter;
+            }
+        }
+    }
+    return n.toLocaleString();
 }
 
 abstract class ResourceTracker {
@@ -299,7 +321,7 @@ class VideoTracker extends ResourceTracker {
     protected async fetchDetails(innertube?: Innertube) {
         innertube ??= await getInnertube();
         const { basic_info: { title, view_count: viewCount } } = await innertube.getBasicInfo(this.resourceId);
-        return normalizeOptions({ title, detail: viewCount != null ? `${formatViewCount(viewCount)} views` : undefined });
+        return normalizeOptions({ title, detail: viewCount != null ? `${formatNumber(viewCount)} views` : undefined });
     }
     public static override fromJSON(client: Client, json: JSONTracker) {
         return new this(client, json.guildId, json.resourceId, json.categoryChannelId, json.detailChannelId);

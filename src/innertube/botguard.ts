@@ -26,6 +26,23 @@ Object.defineProperty(Uint8Array, Symbol.hasInstance, {
     }
 });
 
+function createDOM() {
+    const dom = new JSDOM('<!DOCTYPE html><html lang="en"><head><title></title></head><body></body></html>', {
+        url: 'https://www.youtube.com/',
+        referrer: 'https://www.youtube.com/',
+        resources: {
+            userAgent: USER_AGENT
+        },
+        runScripts: "dangerously"
+    });
+
+    // Add constructors to instanceof
+    functionConstructors.push(dom.window.Function);
+    uint8ArrayConstructors.push(dom.window.Uint8Array);
+
+    return dom;
+}
+
 export class BotguardService {
     private readonly waaRequestKey = 'O43z0dpjhgX20SCx4KAo';
 
@@ -92,18 +109,7 @@ export class BotguardService {
         }
 
         // Create a DOM
-        const dom = new JSDOM('<!DOCTYPE html><html lang="en"><head><title></title></head><body></body></html>', {
-            url: 'https://www.youtube.com/',
-            referrer: 'https://www.youtube.com/',
-            resources: {
-                userAgent: USER_AGENT
-            },
-            runScripts: "dangerously"
-        });
-
-        // Add constructors to instanceof
-        functionConstructors.push(dom.window.Function);
-        uint8ArrayConstructors.push(dom.window.Uint8Array);
+        const dom = createDOM();
 
         // Execute the interpreter script
         dom.window.eval(interpreterJavascript);

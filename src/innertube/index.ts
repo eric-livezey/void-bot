@@ -2,7 +2,7 @@ import type { ReloadPlaybackContext } from 'googlevideo/protos';
 import { SabrStream } from 'googlevideo/sabr-stream';
 import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
 import type { ReadableStream } from 'node:stream/web';
-import Innertube, { ClientType, Constants, Platform, UniversalCache, Utils, YT, YTMusic, type Actions, type ApiResponse, type Types } from 'youtubei.js';
+import Innertube, { Constants, Platform, UniversalCache, Utils, YT, YTMusic, type Actions, type ApiResponse, type Types } from 'youtubei.js';
 import type { BotguardService } from './botguard.js';
 
 Platform.shim.eval = async (data: Types.BuildScriptResult) => {
@@ -21,14 +21,11 @@ export async function getInnertube() {
  * Creates a stream of the best audio track available for a video.
  * 
  * @param videoId The ID of a YouTube video
+ * @param actions An `Actions` instance to dispatch requests with
+ * @param botguardService A `BotguardService` instance
  * @returns A readable stream
  */
 export async function createStream(videoId: string, actions: Actions, botguardService: BotguardService): Promise<ReadableStream> {
-    actions ??= await Innertube.create({
-        cache: new UniversalCache(false),
-        client_type: ClientType.VISIONOS
-    }).then<Actions>(({ actions }) => actions);
-
     const playerResponse = await fetchPlayer(videoId, actions);
 
     const cpn = Utils.generateRandomString(16);
