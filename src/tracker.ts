@@ -343,11 +343,27 @@ class ChannelTracker extends ResourceTracker {
     protected async fetchDetails(innertube?: Innertube) {
         innertube ??= await getInnertube();
         const channel = await innertube.getChannel(this.resourceId);
+        const headerMetadataParts = channel.memo.getType(YTNodes.PageHeaderView).first().metadata?.metadata_rows[0]?.metadata_parts;
+        let detail;
+        if (headerMetadataParts) {
+            for (let i = headerMetadataParts.length - 1; i >= 0; i--) {
+                const part = headerMetadataParts[i]!;
+                const text = part.text?.toString();
+                if (text != null) {
+                    const match = /^(\d+(?:\.\d+)?[A-Z]?)/.exec(text.toString())?.[1];
+                    if (match != null) {
+                        detail = match;
+                        continue;
+                    }
+                }
+            }
+        }
         return normalizeOptions({
             title: channel.metadata.title,
-            detail: channel.memo.getType(YTNodes.PageHeaderView).first().metadata?.metadata_rows[0]?.metadata_parts?.[0]?.text?.toString()
+            detail
         });
     }
+
     public static override fromJSON(client: Client, json: JSONTracker) {
         return new this(client, json.guildId, json.resourceId, json.categoryChannelId, json.detailChannelId);
     }
