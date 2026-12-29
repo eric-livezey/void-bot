@@ -33,7 +33,7 @@ function createDOM() {
         resources: {
             userAgent: USER_AGENT
         },
-        runScripts: "dangerously"
+        runScripts: 'dangerously'
     });
 
     // Add constructors to instanceof

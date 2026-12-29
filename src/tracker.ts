@@ -2,7 +2,7 @@ import { type _Nullable, type CategoryChannel, type CategoryChannelResolvable, C
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type Innertube from 'youtubei.js';
-import type { YT, YTNodes } from 'youtubei.js';
+import { YTNodes } from 'youtubei.js';
 import { getInnertube } from './innertube/index.js';
 import { normalizeOptions } from './utils.js';
 
@@ -228,7 +228,10 @@ abstract class ResourceTracker {
         if (title == null || detail == null) {
             details ??= await this.fetchDetailsAndUpdateCache(options?.innertube);
         }
-        return { categoryChannel: { id: this.categoryChannelId }, detailChannel: { id: this.detailChannelId } } = await createChannels(this.identifier, guild, title ?? details?.title ?? 'Unknown', detail ?? details?.detail ?? 'Unknown');
+        return {
+            categoryChannel: { id: this.categoryChannelId },
+            detailChannel: { id: this.detailChannelId }
+        } = await createChannels(this.identifier, guild, title ?? details?.title ?? 'Unknown', detail ?? details?.detail ?? 'Unknown');
     }
     private async fetchChannels(): Promise<_Nullable<TrackerChannels>> {
         const { channels } = this.client;
@@ -339,8 +342,11 @@ class ChannelTracker extends ResourceTracker {
 
     protected async fetchDetails(innertube?: Innertube) {
         innertube ??= await getInnertube();
-        const channel = await innertube.getChannel(this.resourceId) as YT.Channel & { header?: YTNodes.PageHeader };
-        return normalizeOptions({ title: channel.metadata.title, detail: channel.header?.content?.metadata?.metadata_rows[1]?.metadata_parts?.[0]?.text?.toString() });
+        const channel = await innertube.getChannel(this.resourceId);
+        return normalizeOptions({
+            title: channel.metadata.title,
+            detail: channel.memo.getType(YTNodes.PageHeaderView).first().metadata?.metadata_rows[0]?.metadata_parts?.[0]?.text?.toString()
+        });
     }
     public static override fromJSON(client: Client, json: JSONTracker) {
         return new this(client, json.guildId, json.resourceId, json.categoryChannelId, json.detailChannelId);
