@@ -97,7 +97,9 @@ export async function createStream(videoId: string, actions: Actions, botguardSe
             clientName: parseInt(Constants.CLIENT_NAME_IDS[client.clientName as keyof typeof Constants.CLIENT_NAME_IDS]),
             clientVersion: client.clientVersion
         },
-        formats: streamingData.adaptive_formats.map(buildSabrFormat),
+        formats: streamingData.adaptive_formats
+            .filter(format => format.is_original !== false)
+            .map(buildSabrFormat),
         callbacks: {
             async onMintPoToken() {
                 if (!playbackWebPoToken) {
