@@ -352,7 +352,7 @@ class ChannelTracker extends ResourceTracker {
                 if (text != null) {
                     const match = /^(\d+(?:\.\d+)?[A-Z]?)/.exec(text.toString())?.[1];
                     if (match != null) {
-                        detail = match;
+                        detail = match + ' subscribers';
                         continue;
                     }
                 }

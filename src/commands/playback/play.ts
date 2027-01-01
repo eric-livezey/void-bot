@@ -2,7 +2,7 @@ import { type Attachment, channelMention, EmbedBuilder, InteractionContextType, 
 import { Utils, type YT, YTNodes } from 'youtubei.js';
 import { getInnertube } from '../../innertube/index.js';
 import { Track } from '../../player.js';
-import { bestThumbnail, channelURL, createVoiceConnection, extractPlaylistId, extractVideoId, isDiscordAttachmentURL, normalizeURL, playlistURL, resolveURL } from '../../utils.js';
+import { bestThumbnail, channelURL, createVoiceConnection, extractPlaylistId, extractVideoId, isDiscordAttachmentURL, normalizeOptions, normalizeURL, playlistURL, resolveURL } from '../../utils.js';
 import { MessageCommand, SlashCommand } from '../command.js';
 import type { CommandContext, MessageCommandContext, SlashCommandContext } from '../commandContext.js';
 import type { CommandManagers } from '../commandManager.js';
@@ -98,8 +98,12 @@ export async function playPlaylist(ctx: CommandContext<true>, playlist: YT.Playl
         .setTitle(info.title ?? 'Unknown')
         .setURL(playlistURL(playlist.endpoint!.payload.playlistId))
         .setThumbnail(bestThumbnail(info.thumbnails).url);
-    const { author } = info;
-    if (author) eb.setAuthor({ name: author.name, url: channelURL(author.id) });
+    const { author, subtitle } = info;
+    if (author) {
+        eb.setAuthor({ name: author.name, url: author.endpoint?.toURL() ?? channelURL(author.id) });
+    } else if (subtitle) {
+        eb.setAuthor(normalizeOptions({ name: subtitle.toString(), url: subtitle.endpoint?.toURL() }))
+    }
     await ctx.replyOrFollowUp({
         content: '**Added ' + totalAdded + ' tracks to the queue**:',
         embeds: [eb.toJSON()]
